@@ -272,12 +272,9 @@ func (f *listFilter) apply(q *bun.SelectQuery) *bun.SelectQuery {
 	if len(opts.Namespaces) > 0 {
 		q = q.Where("lower(ns.name) IN (?)", bun.List(lowerAll(opts.Namespaces)))
 	}
-	if opts.Search != "" {
-		fn := "instr"
-		if !s.db.IsSQLite() {
-			fn = "strpos"
-		}
-		q = q.Where(fn+"(lower(ns.name || '/' || repo.name), ?) > 0", strings.ToLower(opts.Search))
+	words := strings.Fields(strings.ToLower(opts.Search))
+	for _, word := range words[:min(len(words), maxSearchWords)] {
+		q = q.Where(s.searchExpr(), word, word)
 	}
 	if opts.Mirror != nil {
 		if *opts.Mirror {
@@ -301,6 +298,31 @@ func (s *Store) mirrorExpr() string {
 	}
 	return "COALESCE((repo.settings->>'mirror')::boolean, false)"
 }
+
+// maxSearchWords is how many words of a search are matched; more would nest
+// the query deeper than SQLite allows.
+const maxSearchWords = 16
+
+// searchExpr matches one lower-case word against a Repo's ID, description
+// and tags, and against the title, description and tags of its card at the
+// head of the default branch. It takes the word twice.
+func (s *Store) searchExpr() string {
+	find, tags, card := "strpos", "repo.tags::text",
+		"concat_ws(' ', m.summary #>> '{card_data,pretty_name}', m.summary #>> '{card_data,description}', m.summary #>> '{card_data,tags}')"
+	if s.db.IsSQLite() {
+		find, tags, card = "instr", "repo.tags",
+			"COALESCE(json_extract(m.summary, '$.card_data.pretty_name'), '') || ' ' || "+
+				"COALESCE(json_extract(m.summary, '$.card_data.description'), '') || ' ' || COALESCE(json_extract(m.summary, '$.card_data.tags'), '')"
+	}
+	return "(" + find + "(lower(ns.name || '/' || repo.name || ' ' || repo.description || ' ' || " + tags + "), ?) > 0 OR " +
+		"EXISTS (SELECT 1 FROM refs AS hr JOIN metadata AS m ON m.repo_id = hr.repo_id AND m.commit_sha = hr.target " +
+		"WHERE hr.repo_id = repo.id AND hr.name = " + defaultBranchRefExpr + " AND m.indexer_version = " +
+		"(SELECT MAX(v.indexer_version) FROM metadata AS v WHERE v.repo_id = m.repo_id AND v.commit_sha = m.commit_sha) AND " + find + "(lower(" + card + "), ?) > 0))"
+}
+
+// defaultBranchRefExpr is the full name of a Repo's default branch, as
+// model.BranchRef gives it.
+const defaultBranchRefExpr = "CASE WHEN substr(repo.default_branch, 1, 5) = 'refs/' THEN repo.default_branch ELSE 'refs/heads/' || repo.default_branch END"
 
 func (s *Store) tagExpr() string {
 	if s.db.IsSQLite() {

@@ -297,8 +297,7 @@ type factsSource struct {
 func (s *Store) rebuildFacts(ctx context.Context, batch []uuid.UUID, records map[uuid.UUID][]int64) error {
 	var sources []factsSource
 	if err := s.db.NewSelect().TableExpr("repos AS repo").
-		Join("LEFT JOIN refs AS hr ON hr.repo_id = repo.id AND hr.name = "+
-			"CASE WHEN substr(repo.default_branch, 1, 5) = 'refs/' THEN repo.default_branch ELSE 'refs/heads/' || repo.default_branch END").
+		Join("LEFT JOIN refs AS hr ON hr.repo_id = repo.id AND hr.name = "+defaultBranchRefExpr).
 		ColumnExpr("repo.id AS repo_id").ColumnExpr("COALESCE(hr.target, '') AS head").ColumnExpr(s.licenceExpr()+" AS licence").
 		Where("repo.id IN (?)", bun.List(batch)).Scan(ctx, &sources); err != nil {
 		return fmt.Errorf("repo: read list facts sources: %w", err)
