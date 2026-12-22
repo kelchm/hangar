@@ -470,3 +470,56 @@ func TestListFactsHidePrivateRepos(t *testing.T) {
 		}
 	})
 }
+
+// repoID returns the ID of the Repo with a name.
+func (w *factsWorld) repoID(name string) uuid.UUID {
+	var r db.Repo
+	require.NoError(w.e.t, w.e.d.NewSelect().Model(&r).Column("id").Where("name = ?", name).Scan(w.e.ctx))
+	return r.ID
+}
+
+// TestListSearchesCards checks that a search finds a Repo by words of its
+// ID, its description and tags, and its card's title, description and tags
+// at the head of the default branch, and that every word has to match.
+func TestListSearchesCards(t *testing.T) {
+	dbtest.ForEachDriver(t, func(t *testing.T, d *db.DB) {
+		w := newFactsWorld(t, d)
+		alice, bob := w.e.addUser("alice"), w.e.addUser("bob")
+		add := func(name, head string, card map[string]any, old map[string]any, visibility string) {
+			r := db.Repo{ID: db.NewID(), NamespaceID: alice.NamespaceID, Name: name, Type: "dataset", Visibility: visibility, DefaultBranch: "main",
+				HeadRef: "refs/heads/main", Description: "Kept for " + name, Tags: []string{"setting-" + name}, Settings: map[string]any{}, Gating: map[string]any{}}
+			_, err := d.NewInsert().Model(&r).Exec(w.e.ctx)
+			require.NoError(t, err)
+			_, err = d.NewInsert().Model(&db.Ref{RepoID: r.ID, Name: "refs/heads/main", Target: head}).Exec(w.e.ctx)
+			require.NoError(t, err)
+			w.index(r, head, func(s *index.Summary) { s.CardData = card })
+			w.index(r, strings.Repeat("0", 40), func(s *index.Summary) { s.CardData = old })
+		}
+		add("one", strings.Repeat("1", 40), map[string]any{"pretty_name": "Dawn Chorus", "description": "Field recordings, 100% real", "tags": []string{"birdsong", "audio"},
+			"license": "mit"}, map[string]any{"pretty_name": "Superseded"}, "internal")
+		add("two", strings.Repeat("2", 40), map[string]any{"pretty_name": "Kiln Log"}, nil, "internal")
+		add("three", strings.Repeat("3", 40), map[string]any{"pretty_name": "Dawn Patrol"}, nil, "private")
+		add("four", strings.Repeat("4", 40), nil, nil, "internal")
+		// Results of an older indexer for the same Commit do not count.
+		_, err := d.NewInsert().Model(&db.Metadata{RepoID: w.repoID("one"), Commit: strings.Repeat("1", 40), IndexerVersion: index.Version - 1,
+			Summary: []byte(`{"card_data":{"pretty_name":"Outdated"}}`), IndexedAt: start}).Exec(w.e.ctx)
+		require.NoError(t, err)
+		for _, svc := range []*repo.Store{w.sql, w.mem} {
+			for q, want := range map[string][]string{
+				"dawn": {"one"}, "CHORUS dawn": {"one"}, "recordings": {"one"}, "birdsong audio": {"one"}, "alice/two kiln": {"two"},
+				"kept": {"four", "one", "two"}, "setting-two": {"two"}, "dawn kiln": nil, "superseded": nil, "outdated": nil, strings.Repeat("dawn ", 1000): {"one"}, "license": nil, "0%": {"one"}, "%": {"one"}, "_": nil,
+				"  ": {"four", "one", "two"},
+			} {
+				for _, facets := range []bool{false, true} {
+					res, err := svc.List(w.e.ctx, repo.ListOptions{Viewer: bob, Search: q, IncludeFacets: facets, Sort: "name"})
+					require.NoError(t, err)
+					var got []string
+					for _, r := range res.Repos {
+						got = append(got, r.ID.Name)
+					}
+					require.Equal(t, want, got, "search %q", q)
+				}
+			}
+		}
+	})
+}
