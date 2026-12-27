@@ -127,7 +127,9 @@ function Sidebar({ repo, cardData }: { repo: Repo; cardData: Record<string, unkn
   const isDataset = repo.type === "dataset";
   return (
     <aside aria-label="About this Repo" className="space-y-4">
-      {repo.description ? <p className="text-sm">{repo.description}</p> : null}
+      {repo.description || s.description ? (
+        <p className="text-sm">{repo.description || s.description}</p>
+      ) : null}
       <section aria-labelledby="side-details">
         <h2 id="side-details" className="sr-only">
           Details

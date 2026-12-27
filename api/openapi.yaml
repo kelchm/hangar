@@ -1681,6 +1681,8 @@ components:
         context_length: {type: integer, format: int64}
         pipeline_tag: {type: string}
         library_name: {type: string}
+        title: {type: string, description: The card's `pretty_name`.}
+        description: {type: string, description: "The card's `description`, cut to 500 characters."}
         scan_status: {type: string, enum: [safe, suspicious, unsafe, error, pending]}
     RepoPermissions:
       type: object

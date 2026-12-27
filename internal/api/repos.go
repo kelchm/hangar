@@ -326,7 +326,8 @@ func (d *RepoDeps) addSummary(ctx context.Context, r *repo.Repo, sha model.Commi
 	} else if sum == nil {
 		return
 	}
-	s := gen.RepoSummary{Architecture: str(sum.Architecture), PipelineTag: str(sum.PipelineTag), LibraryName: str(sum.LibraryName)}
+	s := gen.RepoSummary{Architecture: str(sum.Architecture), PipelineTag: str(sum.PipelineTag), LibraryName: str(sum.LibraryName),
+		Title: str(cardText(sum.CardData, "pretty_name")), Description: str(cardText(sum.CardData, "description"))}
 	if len(sum.Formats) > 0 {
 		f := append([]string{}, sum.Formats...)
 		s.Formats = &f
@@ -360,6 +361,17 @@ func (d *RepoDeps) addSummary(ctx context.Context, r *repo.Repo, sha model.Commi
 		}
 	}
 	out.Summary = &s
+}
+
+// cardText returns a text field of a card, cut to 500 characters, because
+// lists carry it for every Repo. A field that is not text gives "".
+func cardText(data map[string]any, key string) string {
+	s, _ := data[key].(string)
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > 500 {
+		return string(r[:499]) + "…"
+	}
+	return s
 }
 
 func limitOf(l *gen.Limit) (int, error) {

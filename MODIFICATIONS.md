@@ -6,6 +6,7 @@ It is version 1.4.2 (commit `d5099bc73e53313a7860ccc7d62c6982abc7bd57`) with the
 
 - `hangar import --from-hf-cache` hashes files from the shared blob store that newer versions of `huggingface_hub` use. It took their Xet hashes for SHA-256 hashes and skipped them.
 - Searches also match descriptions, tags and card titles.
+- Lists of models and datasets, and their pages, show the title and description of the card. Lists leave the `datasets/` prefix out of names, which cut them short.
 - The SecLists licence is complete.
 
 To see them: `git log -p v1.4.2..HEAD`.

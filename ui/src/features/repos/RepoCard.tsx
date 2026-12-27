@@ -22,7 +22,8 @@ export function sizeText(
 export const cardQuants = 3;
 
 /**
- * A Repo in the Models or Datasets list: ID, format badges, parameters,
+ * A Repo in the Models or Datasets list: ID, the title and description of
+ * its card (or the description in its settings), format badges, parameters,
  * quant chips, size present of total, Mirror and scan badges, and when it
  * changed (09-web-ui.md "/models and /datasets"). In a grid the card fills
  * its cell, so cards in a row are the same height, with the stats row at
@@ -30,6 +31,7 @@ export const cardQuants = 3;
  */
 export function RepoCard({ repo, layout = "grid" }: { repo: Repo; layout?: "grid" | "list" }) {
   const s = repo.summary ?? {};
+  const description = repo.description || s.description;
   return (
     <article
       className={cn(
@@ -48,9 +50,15 @@ export function RepoCard({ repo, layout = "grid" }: { repo: Repo; layout?: "grid
             className="truncate after:absolute after:inset-0 hover:underline"
             title={repoLabel(repo.type, repo.namespace, repo.name)}
           >
-            {repoLabel(repo.type, repo.namespace, repo.name)}
+            {repo.id}
           </AppLink>
         </h3>
+        {s.title ? <p className="mt-1.5 line-clamp-2 text-sm">{s.title}</p> : null}
+        {description ? (
+          <p className="mt-1 line-clamp-3 text-xs text-muted" title={description}>
+            {description}
+          </p>
+        ) : null}
         <div className="mt-2 flex flex-wrap gap-1">
           {s.parameters ? <Badge mono>{formatParams(s.parameters)}</Badge> : null}
           <FormatBadges formats={s.formats} />
