@@ -1,13 +1,11 @@
 import { cleanup, render, screen } from "@testing-library/react";
-import type { ReactNode } from "react";
+import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Repo } from "@/api/types";
 import { RepoCard } from "./RepoCard";
 
 vi.mock("@/components/AppLink", () => ({
-  AppLink: ({ href, children }: { href: string; children: ReactNode }) => (
-    <a href={href}>{children}</a>
-  ),
+  AppLink: (props: ComponentProps<"a">) => <a {...props} />,
 }));
 
 afterEach(cleanup);
@@ -33,7 +31,8 @@ describe("RepoCard", () => {
   it("shows the title and description of the card", () => {
     const summary = { title: "Dawn chorus", description: "Field recordings" };
     render(<RepoCard repo={{ ...repo, summary }} />);
-    expect(screen.getByRole("link", { name: "birdsong/dawn" })).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: "datasets/birdsong/dawn" });
+    expect(link).toHaveTextContent(/^birdsong\/dawn$/);
     expect(screen.getByText("Dawn chorus")).toBeInTheDocument();
     expect(screen.getByText("Field recordings")).toBeInTheDocument();
   });

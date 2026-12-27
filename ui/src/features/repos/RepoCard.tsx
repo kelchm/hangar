@@ -49,13 +49,14 @@ export function RepoCard({ repo, layout = "grid" }: { repo: Repo; layout?: "grid
             href={repoPath(repo.type, repo.namespace, repo.name)}
             className="truncate after:absolute after:inset-0 hover:underline"
             title={repoLabel(repo.type, repo.namespace, repo.name)}
+            aria-label={repoLabel(repo.type, repo.namespace, repo.name)}
           >
             {repo.id}
           </AppLink>
         </h3>
-        {s.title ? <p className="mt-1.5 line-clamp-2 text-sm">{s.title}</p> : null}
+        {s.title ? <p className="mt-1.5 line-clamp-2 text-sm wrap-anywhere">{s.title}</p> : null}
         {description ? (
-          <p className="mt-1 line-clamp-3 text-xs text-muted" title={description}>
+          <p className="mt-1 line-clamp-3 text-xs text-muted wrap-anywhere" title={description}>
             {description}
           </p>
         ) : null}

@@ -321,7 +321,9 @@ export function RepoLayout({ kind, ns, name }: { kind: RepoKind; ns: string; nam
               <span className="break-all">{r.name}</span>
               <CopyButton value={r.id} label="Copy the Repo ID" />
             </h1>
-            {r.summary?.title ? <p className="mt-0.5 text-sm">{r.summary.title}</p> : null}
+            {r.summary?.title ? (
+              <p className="mt-0.5 text-sm wrap-anywhere">{r.summary.title}</p>
+            ) : null}
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
               <VisibilityBadge visibility={r.visibility} />
               {r.gated ? <GatedBadge /> : null}

@@ -326,6 +326,27 @@ func (d *RepoDeps) addSummary(ctx context.Context, r *repo.Repo, sha model.Commi
 	} else if sum == nil {
 		return
 	}
+	s := indexSummary(sum)
+	if d.Scanner != nil {
+		if pg.scans != nil {
+			st := gen.RepoSummaryScanStatusPending
+			if status, ok := pg.scans[r.UUID]; ok {
+				st = gen.RepoSummaryScanStatus(status)
+			}
+			s.ScanStatus = &st
+		} else if res, err := d.Scanner.Results(ctx, r.UUID, sha); err == nil {
+			st := gen.RepoSummaryScanStatus(res.Status)
+			s.ScanStatus = &st
+		} else if errors.Is(err, scan.ErrNotScanned) {
+			st := gen.RepoSummaryScanStatusPending
+			s.ScanStatus = &st
+		}
+	}
+	out.Summary = &s
+}
+
+// indexSummary is the part of an index result that lists show.
+func indexSummary(sum *index.Summary) gen.RepoSummary {
 	s := gen.RepoSummary{Architecture: str(sum.Architecture), PipelineTag: str(sum.PipelineTag), LibraryName: str(sum.LibraryName),
 		Title: str(cardText(sum.CardData, "pretty_name")), Description: str(cardText(sum.CardData, "description"))}
 	if len(sum.Formats) > 0 {
@@ -345,22 +366,7 @@ func (d *RepoDeps) addSummary(ctx context.Context, r *repo.Repo, sha model.Commi
 	if len(quants) > 0 {
 		s.Quants = &quants
 	}
-	if d.Scanner != nil {
-		if pg.scans != nil {
-			st := gen.RepoSummaryScanStatusPending
-			if status, ok := pg.scans[r.UUID]; ok {
-				st = gen.RepoSummaryScanStatus(status)
-			}
-			s.ScanStatus = &st
-		} else if res, err := d.Scanner.Results(ctx, r.UUID, sha); err == nil {
-			st := gen.RepoSummaryScanStatus(res.Status)
-			s.ScanStatus = &st
-		} else if errors.Is(err, scan.ErrNotScanned) {
-			st := gen.RepoSummaryScanStatusPending
-			s.ScanStatus = &st
-		}
-	}
-	out.Summary = &s
+	return s
 }
 
 // cardText returns a text field of a card, cut to 500 characters, because

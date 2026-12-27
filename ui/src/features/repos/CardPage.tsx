@@ -1,6 +1,6 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FilePlus, Pencil } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "@/api/client";
 import type { Dependency, Repo } from "@/api/types";
 import { AppLink } from "@/components/AppLink";
@@ -109,7 +109,19 @@ function DependencyItem({ dep, mirrorUpstream }: { dep: Dependency; mirrorUpstre
 
 function Sidebar({ repo, cardData }: { repo: Repo; cardData: Record<string, unknown> }) {
   const ref: RepoRef = { kind: repo.type, ns: repo.namespace, name: repo.name };
+  const qc = useQueryClient();
   const meta = useMetadata(ref);
+  // A Repo read before its new head was indexed has no summary. Read it
+  // again once the index is ready, for the card's title and description.
+  const stale = !repo.summary && meta.data?.status === "ready";
+  useEffect(() => {
+    if (stale) {
+      void qc.invalidateQueries({
+        queryKey: repoKey({ kind: repo.type, ns: repo.namespace, name: repo.name }),
+        exact: true,
+      });
+    }
+  }, [stale, qc, repo.type, repo.namespace, repo.name]);
   const deps = useDependencies(ref);
   const configs = useDatasetConfigs(ref);
   const collections = useQuery({
@@ -128,7 +140,7 @@ function Sidebar({ repo, cardData }: { repo: Repo; cardData: Record<string, unkn
   return (
     <aside aria-label="About this Repo" className="space-y-4">
       {repo.description || s.description ? (
-        <p className="text-sm">{repo.description || s.description}</p>
+        <p className="text-sm wrap-anywhere">{repo.description || s.description}</p>
       ) : null}
       <section aria-labelledby="side-details">
         <h2 id="side-details" className="sr-only">

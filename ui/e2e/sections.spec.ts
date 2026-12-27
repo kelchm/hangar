@@ -26,9 +26,9 @@ test("the Models list shows only models and the Datasets list only datasets", as
   await settled(page);
   await expect(page.getByRole("heading", { level: 1, name: "Datasets" })).toBeVisible();
   const datasets = page.getByRole("list", { name: "Datasets" });
-  await expect(datasets.getByRole("link", { name: "ada/imdb-mini" })).toBeVisible();
-  await expect(datasets.getByRole("link", { name: "ada/ingest-samples" })).toBeVisible();
-  await expect(datasets.getByRole("link", { name: "ada/bert-tiny-finetune" })).toHaveCount(0);
+  await expect(datasets.getByRole("link", { name: "datasets/ada/imdb-mini" })).toBeVisible();
+  await expect(datasets.getByRole("link", { name: "datasets/ada/ingest-samples" })).toBeVisible();
+  await expect(datasets.getByRole("link", { name: /^(?!datasets\/)/ })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "New dataset" })).toHaveAttribute(
     "href",
     "/new-dataset",
