@@ -8,5 +8,7 @@ It is version 1.4.2 (commit `d5099bc73e53313a7860ccc7d62c6982abc7bd57`) with the
 - Searches also match descriptions, tags and card titles.
 - Lists of models and datasets, collections, and their pages, show the title and description of the card. Lists leave the `datasets/` prefix out of the visible name, which cut names short.
 - The SecLists licence is complete.
+- A mirrored dataset whose Parquet export is only partly pulled is converted once. It was converted again without end, about once a second.
+- `storage.s3.redirect_hosts` names hosts on which Hub API downloads go straight to the S3 endpoint while other hosts stream through Hangar.
 
 To see them: `git log -p v1.4.2..HEAD`.
