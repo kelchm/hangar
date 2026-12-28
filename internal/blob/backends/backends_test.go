@@ -38,6 +38,8 @@ func TestS3OptionsProxyModes(t *testing.T) {
 	o = backends.S3Options(config.S3Config{Bucket: "hangar", DownloadMode: config.DownloadProxy, UploadMode: config.UploadProxy})
 	require.True(t, o.ProxyUploads, "upload_mode proxy stops presigned uploads")
 	require.True(t, o.ProxyDownloads, "download_mode proxy stops presigned downloads, zip exports included")
+	o = backends.S3Options(config.S3Config{Bucket: "hangar", DownloadMode: config.DownloadProxy, RedirectHosts: []string{"direct.example"}})
+	require.False(t, o.ProxyDownloads, "the store presigns for redirect hosts")
 }
 
 func TestOpenS3(t *testing.T) {

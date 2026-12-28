@@ -32,6 +32,7 @@ storage:
     secret_access_key: ""
     use_path_style: false
     download_mode: redirect                # redirect | proxy
+    redirect_hosts: []                     # names that redirect even in proxy mode
     upload_mode: direct                    # direct | proxy
     presign_ttl: 1h
     retries: 5                             # resend a failed part or object upload; 0 = never
@@ -40,6 +41,7 @@ storage:
 ```
 
 - In `redirect` mode, LFS downloads and zip exports answer with a presigned URL, so file bytes go straight from the store to the client. Clients must reach the store's endpoint; if they cannot, use `proxy`, which streams through Hangar.
+- With `download_mode: proxy`, `redirect_hosts` names hosts on which Hub API downloads redirect anyway, for a few clients that can reach the store's endpoint. Point a second DNS name and your reverse proxy at Hangar, list that name, and set `HF_ENDPOINT` or `HANGAR_CLI_URL` to it on those clients. Git LFS, Ollama and zip downloads still stream through Hangar.
 - In `direct` upload mode, large-file uploads from git-lfs, `huggingface_hub`, `hangar push` and the web UI go straight to presigned URLs, and the UI's Content Security Policy allows the store's origin. Clients must reach the store's endpoint; if they cannot, set `upload_mode: proxy`, and uploads stream through Hangar into the store. Presigned upload URLs sign no headers, because `huggingface_hub` sends none, and write to a staging key under `tmp/uploads/`; Hangar checks the SHA-256 and size of what arrives and copies it into place server-side before anyone can download it.
 - In `redirect` mode, Ollama model layers redirect to presigned URLs too. Ollama follows a redirect only to a public address unless it pulls with `--insecure`; see [Ollama](../guides/ollama.md#limits).
 - At start, a server or worker that cannot reach the bucket keeps trying for `startup_wait`, logging `waiting for the Blob store` with the endpoint, the bucket and the error on each attempt, and then exits. While it waits, `/healthz` answers 200 and `/readyz` answers 503, so an object store that starts after Hangar, as in some GitOps installs, does not put Hangar into a restart back-off. The filesystem backend is not retried.

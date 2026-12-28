@@ -44,8 +44,11 @@ func S3Options(c config.S3Config) s3.Options {
 	return s3.Options{
 		Endpoint: c.Endpoint, Region: c.Region, Bucket: c.Bucket, Prefix: c.Prefix,
 		AccessKeyID: c.AccessKeyID, SecretAccessKey: c.SecretAccessKey, UsePathStyle: c.UsePathStyle,
-		ProxyUploads: c.UploadMode == config.UploadProxy, ProxyDownloads: c.DownloadMode == config.DownloadProxy,
-		Retries: retries, StallTimeout: c.StallTimeout,
+		ProxyUploads: c.UploadMode == config.UploadProxy,
+		// With redirect hosts the store must presign for them; callers then
+		// check the download mode themselves.
+		ProxyDownloads: c.DownloadMode == config.DownloadProxy && len(c.RedirectHosts) == 0,
+		Retries:        retries, StallTimeout: c.StallTimeout,
 	}
 }
 
