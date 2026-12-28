@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -29,11 +30,19 @@ type client struct {
 
 // newHTTPClient returns the HTTP client the CLI uses: no overall timeout,
 // because downloads and uploads can take hours, but bounded connection
-// set-up and a bounded wait for each answer (responseTimeout).
+// set-up and a bounded wait for each answer (responseTimeout). It speaks
+// HTTP/1.1, so files transferring at the same time each get a connection.
+// HTTP/2 puts them all on one, which limits them to what one connection can
+// carry: on a 10 Gbit/s network, half as much as four connections.
 func newHTTPClient() *http.Client {
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	tr.DialContext = (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}).DialContext
 	tr.TLSHandshakeTimeout = 30 * time.Second
+	tr.Protocols = new(http.Protocols)
+	tr.Protocols.SetHTTP1(true)
+	// The clone offers h2 to the server if http.DefaultTransport was used.
+	tr.TLSClientConfig = &tls.Config{NextProtos: []string{"http/1.1"}, MinVersion: tls.VersionTLS12}
+	tr.MaxIdleConnsPerHost = downloadConcurrency
 	return &http.Client{Transport: responseTimeout{next: tr, wait: defaultResponseTimeout}, CheckRedirect: checkRedirect}
 }
 
