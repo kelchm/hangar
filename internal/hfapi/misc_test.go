@@ -306,5 +306,10 @@ func TestNewAndSettings(t *testing.T) {
 	require.EqualValues(t, 10<<20, s.RegularUploadMax)
 	require.Equal(t, time.Hour, s.PresignTTL)
 	cfg.Storage.S3.DownloadMode = config.DownloadProxy
-	require.False(t, hfapi.FromConfig(&cfg).RedirectDownloads)
+	cfg.Storage.S3.RedirectHosts = []string{"direct.example"}
+	s = hfapi.FromConfig(&cfg)
+	require.False(t, s.RedirectDownloads)
+	require.Equal(t, []string{"direct.example"}, s.RedirectHosts)
+	cfg.Storage.Backend = config.BackendFS
+	require.Empty(t, hfapi.FromConfig(&cfg).RedirectHosts, "the filesystem cannot presign")
 }

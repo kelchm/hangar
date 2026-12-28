@@ -987,18 +987,20 @@ func (a *ReposAPI) StartZipExport(w http.ResponseWriter, r *http.Request, pType 
 // ExportPath is where ExportHandler serves zip exports, under the public URL.
 const ExportPath = "/api/hangar/v1/exports/"
 
-// ExportURL returns repo.JobOptions.ExportURL: a presigned URL when the
-// Blob store can presign, otherwise a Hangar URL signed with signer that
-// ExportHandler serves.
-func ExportURL(publicURL string, blobs blob.Store, signer *httpx.Signer) func(ctx context.Context, key, filename string, ttl time.Duration) (string, error) {
+// ExportURL returns repo.JobOptions.ExportURL: a presigned URL when
+// downloads redirect and the Blob store can presign, otherwise a Hangar URL
+// signed with signer that ExportHandler serves.
+func ExportURL(publicURL string, downloads blob.Downloads, signer *httpx.Signer) func(ctx context.Context, key, filename string, ttl time.Duration) (string, error) {
 	publicURL = strings.TrimSuffix(publicURL, "/")
 	return func(ctx context.Context, key, filename string, ttl time.Duration) (string, error) {
-		u, err := blobs.PresignGet(ctx, key, ttl, filename)
-		if err == nil {
-			return u, nil
-		}
-		if !errors.Is(err, blob.ErrNotSupported) {
-			return "", err
+		if downloads.Redirects() {
+			u, err := downloads.Store.PresignGet(ctx, key, ttl, filename)
+			if err == nil {
+				return u, nil
+			}
+			if !errors.Is(err, blob.ErrNotSupported) {
+				return "", err
+			}
 		}
 		raw := publicURL + ExportPath + url.PathEscape(path.Base(key)) + "?filename=" + url.QueryEscape(filename)
 		return signer.Sign(raw, "export:"+key, ttl)

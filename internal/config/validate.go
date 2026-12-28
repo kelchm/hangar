@@ -130,6 +130,11 @@ func (c *Config) validate(requireInstanceKey bool) error {
 	default:
 		e.addf("storage.s3.download_mode %q must be redirect or proxy", c.Storage.S3.DownloadMode)
 	}
+	for _, h := range c.Storage.S3.RedirectHosts {
+		if h == "" || strings.ContainsAny(h, ":/ ") {
+			e.addf("storage.s3.redirect_hosts %q must be a host name without a scheme or port", h)
+		}
+	}
 	switch c.Storage.S3.UploadMode {
 	case UploadDirect, UploadProxy:
 	default:

@@ -24,6 +24,8 @@ import (
 	"github.com/hangar-hub/hangar/internal/api"
 	"github.com/hangar-hub/hangar/internal/api/gen"
 	"github.com/hangar-hub/hangar/internal/auth/authtest"
+	"github.com/hangar-hub/hangar/internal/blob"
+	"github.com/hangar-hub/hangar/internal/blob/blobtest"
 	"github.com/hangar-hub/hangar/internal/collections"
 	"github.com/hangar-hub/hangar/internal/collections/collectionstest"
 	"github.com/hangar-hub/hangar/internal/community/communitytest"
@@ -129,7 +131,7 @@ func newFixture(t *testing.T, tweaks ...func(*api.RepoDeps)) *fixture {
 	mux := http.NewServeMux()
 	f.srv = httptest.NewServer(mux)
 	t.Cleanup(f.srv.Close)
-	require.NoError(t, real.RegisterJobs(reg, real.LFS, repo.JobOptions{Blobs: real.Blobs, ExportURL: api.ExportURL(f.srv.URL, real.Blobs, f.signer)}))
+	require.NoError(t, real.RegisterJobs(reg, real.LFS, repo.JobOptions{Blobs: real.Blobs, ExportURL: api.ExportURL(f.srv.URL, blob.Downloads{Store: real.Blobs}, f.signer)}))
 	o := orgs{DBNamespaces: real.Namespaces}
 	deps := api.RepoDeps{Repos: real, LFS: real.LFS, Authz: f.authz, Orgs: o, Jobs: f.jobs, Collections: f.colls, NamespaceSearch: o,
 		Community: communitytest.NewFake(), Index: f.index, Scanner: f.scans, PublicURL: f.srv.URL + "/"}
@@ -627,10 +629,19 @@ func TestUploadCommitAndBrowseEndpoints(t *testing.T) {
 	f.expect(http.StatusMethodNotAllowed, http.MethodPost, "", zr.URL, nil)
 	require.NoError(t, f.real.Blobs.Delete(f.ctx, zr.Key))
 	f.expect(http.StatusNotFound, http.MethodGet, "", zr.URL, nil)
-	exp := api.ExportURL(f.srv.URL, f.real.Blobs, f.signer)
+	exp := api.ExportURL(f.srv.URL, blob.Downloads{Store: f.real.Blobs}, f.signer)
 	u, err := exp(f.ctx, "exports/x.zip", "x.zip", time.Minute)
 	require.NoError(t, err)
 	require.Contains(t, u, api.ExportPath+"x.zip")
+	// In proxy mode the link stays on Hangar even when the store can presign.
+	store := blobtest.NewFake()
+	store.PresignBaseURL = "https://blobs.example"
+	require.NoError(t, store.Put(f.ctx, "exports/x.zip", strings.NewReader("zip"), 3))
+	for mode, want := range map[string]string{blob.DownloadRedirect: "https://blobs.example/", blob.DownloadProxy: f.srv.URL + api.ExportPath} {
+		u, err = api.ExportURL(f.srv.URL, blob.Downloads{Store: store, Mode: mode}, f.signer)(f.ctx, "exports/x.zip", "x.zip", time.Minute)
+		require.NoError(t, err)
+		require.True(t, strings.HasPrefix(u, want), "%s: %s", mode, u)
+	}
 }
 
 func ptr(s string) *string { return &s }

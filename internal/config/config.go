@@ -110,6 +110,7 @@ type S3Config struct {
 	SecretAccessKey string        `koanf:"secret_access_key" desc:"Secret access key." secret:"true"`
 	UsePathStyle    bool          `koanf:"use_path_style" desc:"Use path-style bucket addressing, as MinIO and some other stores need."`
 	DownloadMode    string        `koanf:"download_mode" desc:"redirect sends clients to presigned URLs; proxy streams bytes through Hangar."`
+	RedirectHosts   []string      `koanf:"redirect_hosts" desc:"Host names, without a port, on which Hub API downloads use redirect when download_mode is proxy. Point clients that can reach the endpoint at such a name."`
 	UploadMode      string        `koanf:"upload_mode" desc:"direct gives clients presigned URLs to upload LFS objects and parts to the store; proxy has them upload through Hangar. Use proxy when clients cannot reach the endpoint."`
 	PresignTTL      time.Duration `koanf:"presign_ttl" desc:"Lifetime of presigned download URLs."`
 	Retries         int           `koanf:"retries" desc:"How many times Hangar sends a failed part or object upload again, waiting longer each time. Part bodies are spooled to the temporary directory while they are sent. 0 turns retries off."`
@@ -301,15 +302,16 @@ func Default() Config {
 			Backend: BackendFS,
 			FS:      FSConfig{Path: "/var/lib/hangar/blobs"},
 			S3: S3Config{
-				Endpoint:     "s3.amazonaws.com",
-				Region:       "eu-west-2",
-				Bucket:       "hangar",
-				DownloadMode: DownloadRedir,
-				UploadMode:   UploadDirect,
-				PresignTTL:   time.Hour,
-				Retries:      5,
-				StallTimeout: 2 * time.Minute,
-				StartupWait:  5 * time.Minute,
+				Endpoint:      "s3.amazonaws.com",
+				Region:        "eu-west-2",
+				Bucket:        "hangar",
+				DownloadMode:  DownloadRedir,
+				RedirectHosts: []string{},
+				UploadMode:    UploadDirect,
+				PresignTTL:    time.Hour,
+				Retries:       5,
+				StallTimeout:  2 * time.Minute,
+				StartupWait:   5 * time.Minute,
 			},
 		},
 		Security: SecurityConfig{
