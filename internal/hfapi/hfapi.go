@@ -16,7 +16,9 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -54,6 +56,9 @@ type Settings struct {
 	// RedirectDownloads is true when LFS downloads redirect to presigned
 	// Blob store URLs (storage.backend s3 with download_mode redirect).
 	RedirectDownloads bool
+	// RedirectHosts are the request host names that redirect LFS downloads
+	// when RedirectDownloads is false (storage.s3.redirect_hosts).
+	RedirectHosts []string
 	// PresignTTL is the lifetime of presigned download URLs.
 	PresignTTL time.Duration
 	// CommitLineMax caps one line of an NDJSON commit body. Zero means
@@ -70,8 +75,25 @@ type Settings struct {
 	VerifyWait time.Duration
 }
 
+// redirects reports whether LFS downloads of a request redirect to
+// presigned Blob store URLs.
+func (s Settings) redirects(r *http.Request) bool {
+	if s.RedirectDownloads || len(s.RedirectHosts) == 0 {
+		return s.RedirectDownloads
+	}
+	host := r.Host
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	return slices.ContainsFunc(s.RedirectHosts, func(h string) bool { return strings.EqualFold(h, host) })
+}
+
 // FromConfig returns the Hub API settings of an Instance configuration.
 func FromConfig(c *config.Config) Settings {
+	var redirectHosts []string
+	if c.Storage.Backend == config.BackendS3 {
+		redirectHosts = c.Storage.S3.RedirectHosts
+	}
 	return Settings{
 		PublicURL:         strings.TrimRight(c.Server.PublicURL, "/"),
 		RegularUploadMax:  c.HFAPI.RegularUploadMax.Int64(),
@@ -79,6 +101,7 @@ func FromConfig(c *config.Config) Settings {
 		XetReject:         c.HFAPI.Xet == config.XetReject,
 		DefaultNamespace:  c.HFAPI.DefaultNamespace,
 		RedirectDownloads: c.Storage.Backend == config.BackendS3 && c.Storage.S3.DownloadMode == config.DownloadRedir,
+		RedirectHosts:     redirectHosts,
 		PresignTTL:        c.Storage.S3.PresignTTL,
 		BodyMax:           c.Server.MaxRequestBody.Int64(),
 		VerifyWait:        c.LFS.VerifyWait,

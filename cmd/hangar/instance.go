@@ -327,7 +327,7 @@ func (in *instance) registerJobs(ctx context.Context) error {
 		// zip.export, repo.purge and git.compact (W2); upload.expire is W1's.
 		func() error {
 			return in.repos.RegisterJobs(in.reg, in.lfs, repo.JobOptions{Blobs: in.blobs, PackGracePeriod: cfg.Git.PackGracePeriod,
-				ExportURL: api.ExportURL(cfg.Server.PublicURL, in.blobs, in.signer), UploadsExpiredElsewhere: true})
+				ExportURL: api.ExportURL(cfg.Server.PublicURL, in.downloads, in.signer), UploadsExpiredElsewhere: true})
 		},
 		// auth.cleanup (W5).
 		func() error { return in.auth.RegisterJobs(in.reg) },

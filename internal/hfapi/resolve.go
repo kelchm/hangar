@@ -108,7 +108,7 @@ func (h *Handler) resolve(w http.ResponseWriter, r *http.Request, ref repoRef, r
 	blob.SetDownloadHeaders(hdr, path.Base(clean))
 	hdr.Set("Content-Disposition", contentDisposition(path.Base(clean)))
 
-	redirect := e.IsLFS() && h.d.Settings.RedirectDownloads
+	redirect := e.IsLFS() && h.d.Settings.redirects(r)
 	if r.Method == http.MethodGet {
 		if !h.allowDownload(w, r, rp, sha, clean) {
 			return
@@ -131,7 +131,11 @@ func (h *Handler) resolve(w http.ResponseWriter, r *http.Request, ref repoRef, r
 		u, err := h.d.LFS.PresignGet(ctx, e.LFS.OID, h.d.Settings.PresignTTL, path.Base(clean))
 		switch {
 		case err == nil:
-			if e.Size <= maxPlainDownload {
+			// On a redirect host the size is always sent, as in proxy mode,
+			// so every huggingface_hub refuses a file over 50 GB. Without
+			// it some versions read this response's Content-Length and store
+			// an empty file.
+			if e.Size <= maxPlainDownload || !h.d.Settings.RedirectDownloads {
 				hdr.Set(headerLinkedSize, strconv.FormatInt(e.Size, 10))
 			}
 			hdr.Set("Location", u)

@@ -187,6 +187,47 @@ func TestResolveRedirectMode(t *testing.T) {
 	require.Equal(t, http.StatusOK, r.StatusCode)
 }
 
+// TestResolveRedirectHosts checks that in proxy mode only requests sent to
+// one of storage.s3.redirect_hosts redirect, after the same checks.
+func TestResolveRedirectHosts(t *testing.T) {
+	t.Parallel()
+	store := blobtest.NewFake()
+	store.PresignBaseURL = "https://blobs.example"
+	e := newEnv(t, func(o *hfapitest.Options) {
+		fake := repotest.NewFake(t)
+		fake.LFS = repotest.NewFakeLFS(store)
+		o.Repos, o.LFS = fake, fake.LFS
+		o.Settings = func(s *hfapi.Settings) { s.RedirectDownloads, s.RedirectHosts = false, []string{"direct.example"} }
+	})
+	files := map[string]string{"model.safetensors": strings.Repeat("x", 300), "config.json": configJSON}
+	seed(t, e, "alice", modelID("alice", "hosts"), model.VisibilityPublic, files)
+	seed(t, e, "alice", modelID("alice", "secret"), model.VisibilityPrivate, files)
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	for _, c := range []struct {
+		host, path string
+		want       int
+	}{
+		{"", "/alice/hosts/resolve/main/model.safetensors", http.StatusOK},
+		{"hangar.example", "/alice/hosts/resolve/main/model.safetensors", http.StatusOK},
+		{"not-direct.example", "/alice/hosts/resolve/main/model.safetensors", http.StatusOK},
+		{"direct.example", "/alice/hosts/resolve/main/model.safetensors", http.StatusFound},
+		{"Direct.Example:443", "/alice/hosts/resolve/main/model.safetensors", http.StatusFound},
+		{"direct.example", "/alice/hosts/resolve/main/config.json", http.StatusOK},
+		{"direct.example", "/alice/secret/resolve/main/model.safetensors", http.StatusUnauthorized},
+	} {
+		for _, method := range []string{http.MethodHead, http.MethodGet} {
+			req, err := http.NewRequest(method, e.URL+c.path, nil)
+			require.NoError(t, err)
+			req.Host = c.host
+			resp, err := client.Do(req)
+			require.NoError(t, err)
+			_ = resp.Body.Close()
+			require.Equal(t, c.want, resp.StatusCode, "%s %s on %q", method, c.path, c.host)
+			require.Equal(t, c.want == http.StatusFound, strings.HasPrefix(resp.Header.Get("Location"), "https://blobs.example/"))
+		}
+	}
+}
+
 // sizedRepos reports chosen sizes for some paths, so a test can serve a
 // file the size of a large checkpoint without storing one. Everything
 // else, the presigned URL included, comes from the wrapped Fake.
@@ -220,7 +261,7 @@ func TestResolveRedirectOver50GB(t *testing.T) {
 			fake := repotest.NewFake(t)
 			fake.LFS = repotest.NewFakeLFS(store)
 			o.Repos, o.LFS = sizedRepos{Fake: fake, sizes: sizes}, fake.LFS
-			o.Settings = func(s *hfapi.Settings) { s.RedirectDownloads = redirect }
+			o.Settings = func(s *hfapi.Settings) { s.RedirectDownloads, s.RedirectHosts = redirect, []string{"direct.example"} }
 		})
 		files := map[string]string{"config.json": configJSON}
 		for p := range sizes {
@@ -234,6 +275,16 @@ func TestResolveRedirectOver50GB(t *testing.T) {
 			r := e.Request(t, http.MethodHead, "/alice/big/resolve/main/over-limit.safetensors", "", "")
 			require.Equal(t, http.StatusOK, r.StatusCode)
 			require.Equal(t, strconv.FormatInt(limit+1, 10), r.Header.Get("X-Linked-Size"))
+			// A redirect host sends the size too, so the client refuses the
+			// file as it does here.
+			req, err := http.NewRequest(http.MethodHead, e.URL+"/alice/big/resolve/main/over-limit.safetensors", nil)
+			require.NoError(t, err)
+			req.Host = "direct.example"
+			resp, err := (&http.Transport{}).RoundTrip(req)
+			require.NoError(t, err)
+			_ = resp.Body.Close()
+			require.Equal(t, http.StatusFound, resp.StatusCode)
+			require.Equal(t, strconv.FormatInt(limit+1, 10), resp.Header.Get("X-Linked-Size"))
 			continue
 		}
 		for _, method := range []string{http.MethodHead, http.MethodGet} {

@@ -49,6 +49,7 @@ func TestValidateReportsEveryError(t *testing.T) {
 	cfg.GC.Schedule = "every day"
 	cfg.Telemetry.LogLevel = "trace"
 	cfg.Storage.S3.DownloadMode = "stream"
+	cfg.Storage.S3.RedirectHosts = []string{"ok.example", "https://bad.example"}
 	cfg.Storage.S3.UploadMode = "presigned"
 	cfg.Storage.S3.StartupWait = -time.Second
 	cfg.Viewer.MaxRequestBytes = 0
@@ -66,6 +67,7 @@ func TestValidateReportsEveryError(t *testing.T) {
 		"gc.schedule",
 		"telemetry.log_level",
 		`storage.s3.download_mode "stream" must be redirect or proxy`,
+		`storage.s3.redirect_hosts "https://bad.example" must be a host name without a scheme or port`,
 		`storage.s3.upload_mode "presigned" must be direct or proxy`,
 		"storage.s3.startup_wait must be between 0 and 1h",
 		"viewer.max_request_bytes",
