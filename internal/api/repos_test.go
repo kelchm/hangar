@@ -355,7 +355,8 @@ func TestListAndSearchEndpoints(t *testing.T) {
 	a := f.createRepo("alice", gen.RepoCreate{Type: "model", Namespace: "alice", Name: "llama-tiny", Visibility: &pub})
 	f.createRepo("alice", gen.RepoCreate{Type: "model", Namespace: "alice", Name: "secret-llama", Visibility: &priv})
 	f.createRepo("alice", gen.RepoCreate{Type: "dataset", Namespace: "alice", Name: "llama-data", Visibility: &pub})
-	f.index.SetSummary(*a.Uuid, model.CommitSHA(*a.Sha), &index.Summary{Formats: []string{"gguf"}, Parameters: &index.Parameters{Total: 7}})
+	f.index.SetSummary(*a.Uuid, model.CommitSHA(*a.Sha), &index.Summary{Formats: []string{"gguf"}, Parameters: &index.Parameters{Total: 7},
+		CardData: map[string]any{"pretty_name": "Tiny llama", "description": "One line\nand " + strings.Repeat("é", 600)}})
 	_, err := f.index.Index(f.ctx, *a.Uuid, model.RepoID{}, model.CommitSHA(*a.Sha))
 	require.NoError(t, err)
 	_, err = f.scans.ScanCommit(f.ctx, *a.Uuid, model.RepoID{Type: model.RepoTypeModel, Namespace: "alice", Name: "llama-tiny"}, model.CommitSHA(*a.Sha))
@@ -371,6 +372,8 @@ func TestListAndSearchEndpoints(t *testing.T) {
 	f.expect(http.StatusOK, http.MethodGet, "bob", "/repos?limit=1&sort=name&cursor="+next, nil).json(t, &list)
 	require.Equal(t, "alice/llama-tiny", list.Items[0].Id)
 	require.Equal(t, []string{"gguf"}, *list.Items[0].Summary.Formats)
+	require.Equal(t, "Tiny llama", *list.Items[0].Summary.Title)
+	require.Equal(t, "One line and "+strings.Repeat("é", 486)+"…", *list.Items[0].Summary.Description)
 	require.Equal(t, gen.RepoSummaryScanStatus("safe"), *list.Items[0].Summary.ScanStatus)
 	f.expect(http.StatusOK, http.MethodGet, "bob", "/repos?type=datasets&q=LLAMA&ns=alice&mirror=false", nil).json(t, &list)
 	require.Len(t, list.Items, 1)

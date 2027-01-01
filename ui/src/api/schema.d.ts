@@ -2229,6 +2229,10 @@ export interface components {
             context_length?: number;
             pipeline_tag?: string;
             library_name?: string;
+            /** @description The card's `pretty_name`. */
+            title?: string;
+            /** @description The card's `description`, cut to 500 characters. */
+            description?: string;
             /** @enum {string} */
             scan_status?: "safe" | "suspicious" | "unsafe" | "error" | "pending";
         };
