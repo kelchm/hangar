@@ -5,9 +5,12 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/google/uuid"
+
 	"github.com/hangar-hub/hangar/internal/api/gen"
 	"github.com/hangar-hub/hangar/internal/collections"
 	"github.com/hangar-hub/hangar/internal/httpx"
+	"github.com/hangar-hub/hangar/internal/index"
 	"github.com/hangar-hub/hangar/internal/model"
 	"github.com/hangar-hub/hangar/internal/repo"
 )
@@ -27,8 +30,8 @@ func NewCollectionsAPI(d MetaDeps) (*CollectionsAPI, error) {
 	return &CollectionsAPI{d: d}, nil
 }
 
-// collRepo is the short Repo form shown with Collection items.
-func (a *CollectionsAPI) collRepo(ctx context.Context, it collections.Item) *gen.Repo {
+// collRepo finds the Repo of a Collection item, or nil.
+func (a *CollectionsAPI) collRepo(ctx context.Context, it collections.Item) *repo.Repo {
 	t := model.RepoTypeModel
 	if it.Type == collections.ItemDataset {
 		t = model.RepoTypeDataset
@@ -41,9 +44,29 @@ func (a *CollectionsAPI) collRepo(ctx context.Context, it collections.Item) *gen
 	if err != nil {
 		return nil
 	}
-	return collRepoOf(r)
+	return r
 }
 
+// summaries reads what the index says of each Repo's head, with one query
+// for the heads and one for the index.
+func (a *CollectionsAPI) summaries(ctx context.Context, repos []*repo.Repo) map[uuid.UUID]*index.Summary {
+	hr, ok := a.d.Repos.(repo.HeadResolver)
+	bg, ok2 := a.d.Index.(index.BatchGetter)
+	if !ok || !ok2 || len(repos) == 0 {
+		return nil
+	}
+	heads, err := hr.ResolveHeads(ctx, repos)
+	if err != nil {
+		return nil
+	}
+	sums, err := bg.GetMany(ctx, heads)
+	if err != nil {
+		return nil
+	}
+	return sums
+}
+
+// collRepoOf is the short Repo form shown with Collection items.
 func collRepoOf(r *repo.Repo) *gen.Repo {
 	out := &gen.Repo{Id: r.ID.String(), Type: gen.RepoTypeSingular(r.ID.Type), Namespace: r.ID.Namespace, Name: r.ID.Name,
 		Visibility: gen.Visibility(r.Visibility), DefaultBranch: r.DefaultBranch, Mirror: r.Mirror, Gated: gen.RepoGated(r.Gating.Mode),
@@ -72,14 +95,28 @@ func (a *CollectionsAPI) collOut(ctx context.Context, c *collections.Collection)
 		t := c.Theme
 		out.Theme = &t
 	}
-	for _, it := range c.Items {
+	found := make([]*repo.Repo, len(c.Items))
+	var repos []*repo.Repo
+	for i, it := range c.Items {
+		if it.Type == collections.ItemModel || it.Type == collections.ItemDataset {
+			if found[i] = a.collRepo(ctx, it); found[i] != nil {
+				repos = append(repos, found[i])
+			}
+		}
+	}
+	sums := a.summaries(ctx, repos)
+	for i, it := range c.Items {
 		item := gen.CollectionItem{Id: it.ID, ItemId: it.ItemID, Position: it.Position, Type: gen.CollectionItemType(it.Type)}
 		if it.Note != "" {
 			n := it.Note
 			item.Note = &n
 		}
-		if it.Type == collections.ItemModel || it.Type == collections.ItemDataset {
-			item.Repo = a.collRepo(ctx, it)
+		if r := found[i]; r != nil {
+			item.Repo = collRepoOf(r)
+			if sum := sums[r.UUID]; sum != nil {
+				s := indexSummary(sum)
+				item.Repo.Summary = &s
+			}
 		}
 		out.Items = append(out.Items, item)
 	}

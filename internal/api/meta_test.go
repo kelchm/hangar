@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	"github.com/hangar-hub/hangar/internal/api"
@@ -369,9 +370,22 @@ func TestDiscussionEndpoints(t *testing.T) {
 	require.Equal(t, http.StatusUnprocessableEntity, status)
 }
 
+// headRepos adds repo.HeadResolver to the fake, as the real store has it.
+type headRepos struct{ repo.Service }
+
+func (h headRepos) ResolveHeads(ctx context.Context, repos []*repo.Repo) (map[uuid.UUID]model.CommitSHA, error) {
+	out := map[uuid.UUID]model.CommitSHA{}
+	for _, r := range repos {
+		if sha, err := h.Resolve(ctx, r.ID, ""); err == nil {
+			out[r.UUID] = sha
+		}
+	}
+	return out, nil
+}
+
 func TestCollectionEndpoints(t *testing.T) {
 	t.Parallel()
-	e := newMetaEnv(t)
+	e := newMetaEnvWith(t, func(d *api.MetaDeps) { d.Repos = headRepos{d.Repos} })
 	status, _ := e.do("POST", "/collections", "", gen.CollectionCreate{Namespace: "alice", Title: "x"})
 	require.Equal(t, http.StatusUnauthorized, status)
 	var c gen.Collection
@@ -388,6 +402,13 @@ func TestCollectionEndpoints(t *testing.T) {
 	require.Len(t, c.Items, 1)
 	require.NotNil(t, c.Items[0].Repo)
 	require.Equal(t, "alice/tiny", c.Items[0].Repo.Id)
+	// Items show the title and description of the card once it is indexed.
+	sha := indextest.Commit(t, e.repos, e.model.ID, map[string][]byte{"README.md": []byte("---\npretty_name: Tiny\ndescription: Small enough to test\n---\n")})
+	_, err := e.index.Index(context.Background(), e.model.UUID, e.model.ID, sha)
+	require.NoError(t, err)
+	e.json("GET", "/collections/alice/tiny-models", "alice-token", nil, http.StatusOK, &c)
+	require.Equal(t, "Tiny", *c.Items[0].Repo.Summary.Title)
+	require.Equal(t, "Small enough to test", *c.Items[0].Repo.Summary.Description)
 	status, _ = e.do("POST", "/collections/alice/tiny-models/items", "alice-token", gen.CollectionItemCreate{Type: "model", ItemId: "alice/none"})
 	require.Equal(t, http.StatusBadRequest, status)
 	pos := 0
