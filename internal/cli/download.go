@@ -23,8 +23,9 @@ import (
 	"github.com/hangar-hub/hangar/internal/model"
 )
 
-// downloadConcurrency is how many files the CLI downloads at once.
-const downloadConcurrency = 4
+// downloadConcurrency is how many files the CLI downloads at once, as in
+// huggingface_hub's snapshot_download.
+const downloadConcurrency = 8
 
 // wantFile is one file to download.
 type wantFile struct {

@@ -29,11 +29,21 @@ type client struct {
 
 // newHTTPClient returns the HTTP client the CLI uses: no overall timeout,
 // because downloads and uploads can take hours, but bounded connection
-// set-up and a bounded wait for each answer (responseTimeout).
+// set-up and a bounded wait for each answer (responseTimeout). It speaks
+// HTTP/1.1 so concurrent transfers each use their own connection rather
+// than multiplexing onto one HTTP/2 connection.
 func newHTTPClient() *http.Client {
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	tr.DialContext = (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}).DialContext
 	tr.TLSHandshakeTimeout = 30 * time.Second
+	tr.Protocols = new(http.Protocols)
+	tr.Protocols.SetHTTP1(true)
+	// Clone runs http.DefaultTransport's HTTP/2 setup and copies NextProtos
+	// ("h2", "http/1.1"); clear them so TLS handshakes stay on HTTP/1.1.
+	if tr.TLSClientConfig != nil {
+		tr.TLSClientConfig.NextProtos = nil
+	}
+	tr.MaxIdleConnsPerHost = downloadConcurrency
 	return &http.Client{Transport: responseTimeout{next: tr, wait: defaultResponseTimeout}, CheckRedirect: checkRedirect}
 }
 
